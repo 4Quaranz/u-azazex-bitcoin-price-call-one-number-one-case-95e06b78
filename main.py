@@ -38,6 +38,15 @@ FORECAST = (
 
 MAX_CHARS = 280
 
+# Named levels behind the call, so the numbers in the text are checked
+# against one source of truth instead of floating literals.
+TARGET_HOUR = "21:00 WIB (14:00 UTC)"
+CALL_PRICE = "$43,500"
+FLUSH_HIGH = "$52,700"
+FLUSH_LOW = "$42,000"
+INVALIDATION_LEVEL = "$42k"
+NEXT_LEVEL_IF_WRONG = "$40,000"
+
 
 def validate(text):
     """Return a list of gate failures; empty means the text is valid."""
@@ -52,6 +61,32 @@ def validate(text):
         text.encode("ascii")
     except UnicodeEncodeError:
         failures.append("not plain ASCII")
+    # Consistency guard: the forecast must name the target hour, the
+    # called price, the flush range it cites, and the invalidation
+    # level that would prove it wrong. A typo in any of these silently
+    # changes the call, so fail loudly instead of writing it.
+    for label, token in (
+        ("target hour", TARGET_HOUR),
+        ("called price", CALL_PRICE),
+        ("flush high", FLUSH_HIGH),
+        ("flush low", FLUSH_LOW),
+        ("invalidation level", INVALIDATION_LEVEL),
+        ("next level if wrong", NEXT_LEVEL_IF_WRONG),
+    ):
+        if token not in text:
+            failures.append("missing %s (%s)" % (label, token))
+    # The called price must sit between the flush low and the live
+    # anchor: a call above the flush high or below the low would
+    # contradict the reasoning in the text.
+    for price in (CALL_PRICE,):
+        value = int(price.replace("$", "").replace(",", ""))
+        low = int(FLUSH_LOW.replace("$", "").replace(",", ""))
+        high = int(FLUSH_HIGH.replace("$", "").replace(",", ""))
+        if not low < value < high:
+            failures.append(
+                "called price %s outside flush range %s-%s"
+                % (price, FLUSH_LOW, FLUSH_HIGH)
+            )
     return failures
 
 
