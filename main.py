@@ -25,6 +25,7 @@ before it writes, and refuses to write a line that fails it.
 """
 
 import os
+import re
 import sys
 
 # The one forecast. 270 characters, plain ASCII, single line.
@@ -46,6 +47,12 @@ FLUSH_HIGH = "$52,700"
 FLUSH_LOW = "$42,000"
 INVALIDATION_LEVEL = "$42k"
 NEXT_LEVEL_IF_WRONG = "$40,000"
+# Day-change cited in the text (live $44,137 vs day open $52,668.92
+# at build time: about -16%). Kept as a named constant so the number
+# in the text is checked, not just typed.
+FLUSH_DROP_PCT = "-16%"
+# Target hour must stay in "HH:MM WIB (HH:MM UTC)" shape.
+TARGET_HOUR_RE = re.compile(r"^\d{2}:\d{2} WIB \(\d{2}:\d{2} UTC\)$")
 
 
 def validate(text):
@@ -65,11 +72,14 @@ def validate(text):
     # called price, the flush range it cites, and the invalidation
     # level that would prove it wrong. A typo in any of these silently
     # changes the call, so fail loudly instead of writing it.
+    if not TARGET_HOUR_RE.match(TARGET_HOUR):
+        failures.append("target hour format broken (%s)" % TARGET_HOUR)
     for label, token in (
         ("target hour", TARGET_HOUR),
         ("called price", CALL_PRICE),
         ("flush high", FLUSH_HIGH),
         ("flush low", FLUSH_LOW),
+        ("flush drop", FLUSH_DROP_PCT),
         ("invalidation level", INVALIDATION_LEVEL),
         ("next level if wrong", NEXT_LEVEL_IF_WRONG),
     ):
